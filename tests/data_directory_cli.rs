@@ -139,7 +139,7 @@ fn finder_bundle_with_root_cwd_selects_private_application_support() {
 }
 
 #[test]
-fn cli_selects_platform_default_and_version_does_not_prepare_storage() {
+fn cli_selects_platform_default() {
     let fixture = Fixture::new();
     let home = fixture.0.join("home");
     std::fs::create_dir(&home).unwrap();
@@ -147,6 +147,7 @@ fn cli_selects_platform_default_and_version_does_not_prepare_storage() {
         .args(["--print-data-dir", "--logout"])
         .env("HOME", &home)
         .env("LOCALAPPDATA", &home)
+        .env_remove("XDG_DATA_HOME")
         .current_dir(&fixture.0)
         .output()
         .unwrap();
@@ -156,11 +157,16 @@ fn cli_selects_platform_default_and_version_does_not_prepare_storage() {
     #[cfg(windows)]
     let expected = home.join("ctdozlite");
     #[cfg(not(any(target_os = "macos", windows)))]
-    let expected = fixture.0.clone();
+    let expected = home.join(".local/share/ctdozlite");
     assert_eq!(
         String::from_utf8_lossy(&result.stdout).trim(),
         expected.to_str().unwrap()
     );
+}
+
+#[test]
+fn version_does_not_prepare_storage() {
+    let fixture = Fixture::new();
     let data = fixture.0.join("not-created");
     let result = Command::new(env!("CARGO_BIN_EXE_zalo-next"))
         .args(["--version", "--data-dir", data.to_str().unwrap()])
@@ -174,13 +180,7 @@ fn cli_selects_platform_default_and_version_does_not_prepare_storage() {
         format!("Zalo-next v{}", env!("CARGO_PKG_VERSION"))
     );
     assert!(!data.exists());
-    assert_eq!(
-        std::fs::read_dir(&fixture.0)
-            .unwrap()
-            .filter(|entry| entry.as_ref().unwrap().file_name() != "home")
-            .count(),
-        0
-    );
+    assert_eq!(std::fs::read_dir(&fixture.0).unwrap().count(), 0);
 }
 
 #[test]

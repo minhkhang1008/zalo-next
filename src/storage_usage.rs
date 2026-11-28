@@ -790,11 +790,12 @@ mod tests {
     }
 
     #[test]
-    fn clear_logs_truncates_files_in_place() {
+    fn clear_logs_cleans_only_top_level_log_files() {
         let dir = fixture();
         let root = dir.path();
         let log = write(root, "active.log", b"hello");
-        let writer = fs::File::options().append(true).open(&log).unwrap();
+        #[cfg(unix)]
+        let mut writer = fs::File::options().append(true).open(&log).unwrap();
         let text = write(root, "log.txt", b"hi");
         let nested = write(root, "profiles/test/nested.log", b"keep");
         let inside_log_named_dir = write(root, "directory.log/inner", b"keep");
@@ -809,9 +810,20 @@ mod tests {
                 errors: vec![]
             }
         );
-        assert_eq!(writer.metadata().unwrap().len(), 0);
-        assert_eq!(fs::metadata(log).unwrap().len(), 0);
-        assert_eq!(fs::metadata(text).unwrap().len(), 0);
+        #[cfg(unix)]
+        {
+            use std::io::Write;
+
+            assert!(fs::read(&log).unwrap().is_empty());
+            assert!(fs::read(&text).unwrap().is_empty());
+            writer.write_all(b"next entry").unwrap();
+            assert_eq!(fs::read(&log).unwrap(), b"next entry");
+        }
+        #[cfg(not(unix))]
+        {
+            assert!(!log.exists());
+            assert!(!text.exists());
+        }
         assert_eq!(fs::read(nested).unwrap(), b"keep");
         assert_eq!(fs::read(inside_log_named_dir).unwrap(), b"keep");
     }

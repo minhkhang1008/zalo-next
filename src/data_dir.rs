@@ -1115,53 +1115,64 @@ mod tests {
     }
     #[test]
     fn linux_uses_xdg_data_home_then_local_share() {
-        let cwd = Path::new("/work/repo");
-        let exe = Path::new("/usr/bin/zalo-next");
-        let home = Path::new("/home/fixture");
-        let linux = |xdg: Option<&'static str>, home: Option<&'static Path>| Platform::Linux {
-            xdg_data_home: xdg.map(Path::new),
+        let root = if cfg!(windows) {
+            Path::new(r"C:\fixture")
+        } else {
+            Path::new("/fixture")
+        };
+        let cwd = root.join("repo");
+        let exe = root.join("bin/zalo-next");
+        let home = root.join("home");
+        let xdg = root.join("xdg");
+        let local_share = home.join(".local/share/ctdozlite");
+        let linux = |xdg_data_home, home| Platform::Linux {
+            xdg_data_home,
             home,
         };
         assert_eq!(
-            resolve(&[], cwd, exe, linux(Some("/data/xdg"), Some(home))).unwrap(),
-            (PathBuf::from("/data/xdg/ctdozlite"), true)
+            resolve(&[], &cwd, &exe, linux(Some(&xdg), Some(&home))).unwrap(),
+            (xdg.join("ctdozlite"), true)
         );
         // A relative XDG_DATA_HOME is invalid per the spec: fall back to HOME.
         assert_eq!(
-            resolve(&[], cwd, exe, linux(Some("rel/xdg"), Some(home))).unwrap(),
-            (PathBuf::from("/home/fixture/.local/share/ctdozlite"), true)
+            resolve(
+                &[],
+                &cwd,
+                &exe,
+                linux(Some(Path::new("rel/xdg")), Some(&home))
+            )
+            .unwrap(),
+            (local_share.clone(), true)
         );
         assert_eq!(
-            resolve(&[], cwd, exe, linux(None, Some(home))).unwrap(),
-            (PathBuf::from("/home/fixture/.local/share/ctdozlite"), true)
+            resolve(&[], &cwd, &exe, linux(None, Some(&home))).unwrap(),
+            (local_share.clone(), true)
         );
         // Neither variable usable: the old working-directory behaviour.
         assert_eq!(
-            resolve(&[], cwd, exe, linux(None, Some(Path::new("rel")))).unwrap(),
-            (cwd.to_path_buf(), false)
+            resolve(&[], &cwd, &exe, linux(None, Some(Path::new("rel")))).unwrap(),
+            (cwd.clone(), false)
         );
         assert_eq!(
             resolve(
                 &["--profile".into(), "work".into()],
-                cwd,
-                exe,
-                linux(None, Some(home))
+                &cwd,
+                &exe,
+                linux(None, Some(&home))
             )
             .unwrap(),
-            (
-                PathBuf::from("/home/fixture/.local/share/ctdozlite/profiles/work"),
-                true
-            )
+            (local_share.join("profiles/work"), true)
         );
+        let explicit = root.join("chosen");
         assert_eq!(
             resolve(
-                &["--data-dir=/srv/z".into()],
-                cwd,
-                exe,
-                linux(Some("/data/xdg"), Some(home))
+                &[format!("--data-dir={}", explicit.display())],
+                &cwd,
+                &exe,
+                linux(Some(&xdg), Some(&home))
             )
             .unwrap(),
-            (PathBuf::from("/srv/z"), true)
+            (explicit, true)
         );
     }
 
